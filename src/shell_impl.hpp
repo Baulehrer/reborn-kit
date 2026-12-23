@@ -92,6 +92,7 @@ struct Shell::Impl {
     bool keepKeys = false;
     bool focused = true;
     bool inMenu = false;
+    bool starting = false;  // the start menu is open
     bool dirty = false;
     Uint64 dirtySince = 0;
 
@@ -125,6 +126,7 @@ struct Shell::Impl {
 
     std::string toast;
     Uint64 toastUntil = 0;
+    Uint64 nextPicture = 0;  // of the game, in nanoseconds
 
     std::deque<std::string> script;
     bool scripted = false;

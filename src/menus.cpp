@@ -290,7 +290,7 @@ void Shell::Impl::drawSlots(Canvas& canvas, const Rect& area) {
                 slotNote = say("This game could not be loaded.", "Dieser Spielstand ließ sich nicht laden.");
             }
         }
-        if (ui.chip("save" + number, right - loadW - 8 - saveW, chipY, saveLabel, false, nullptr)) {
+        if (slot.writable && ui.chip("save" + number, right - loadW - 8 - saveW, chipY, saveLabel, false, nullptr)) {
             const bool saved = port.save(static_cast<int>(i));
             slotNote = saved ? say("Saved.", "Gespeichert.") : say("Saving is not possible now.", "Speichern ist gerade nicht möglich.");
             slots = port.slots();

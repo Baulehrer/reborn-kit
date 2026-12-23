@@ -68,6 +68,7 @@ struct Slot {
     Text detail;
     bool used = false;
     Image picture;
+    bool writable = true;  // false: may only be loaded, for example a backup
 };
 
 class Port {
@@ -137,8 +138,8 @@ public:
     [[nodiscard]] bool wantsQuit() const;
     [[nodiscard]] bool focused() const;
     [[nodiscard]] std::vector<SDL_Gamepad*> gamepads() const;  // the connected ones
-    // A test script is running: the game should not wait for the clock.
-    [[nodiscard]] bool scripted() const;
+    // Waits until it is time for the next picture of the game. Test scripts do not wait.
+    void pace(double picturesPerSecond);
     // Esc and Start belong to the game for a while, for example to leave an intro.
     void keepMenuKeys(bool keep);
 

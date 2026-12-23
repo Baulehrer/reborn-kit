@@ -116,6 +116,9 @@ Shell::Impl::Impl(Port& p, Theme t, std::filesystem::path f, const Settings& def
 void Shell::Impl::changed(bool now) {
     video->apply(settings);
     port.settingsChanged();
+    if (starting) {
+        refresh();  // another language or saved game
+    }
     dirty = true;
     dirtySince = SDL_GetTicks();
     save(now);
@@ -383,6 +386,16 @@ const Entry* Shell::Impl::chosenEntry() const {
 }
 
 void Shell::Impl::importFiles(const std::vector<std::filesystem::path>& files) {
+    // This may take a moment.
+    toast = say("Reading the disks …", "Disketten werden gelesen …");
+    toastUntil = SDL_GetTicks() + 60000;
+    Canvas& canvas = video->begin(false);
+    ui.begin(canvas, theme, {});
+    drawStart(canvas);
+    ui.end();
+    drawToast(canvas);
+    video->finish();
+    toast.clear();
     try {
         notes = port.import(files);
     } catch (const std::exception& problem) {
@@ -569,7 +582,6 @@ Language Shell::language() { return impl_->settings.language; }
 const Theme& Shell::theme() const { return impl_->theme; }
 bool Shell::wantsMenu() { return std::exchange(impl_->menuWanted, false); }
 bool Shell::wantsQuit() const { return impl_->quit; }
-bool Shell::scripted() const { return impl_->scripted; }
 bool Shell::focused() const { return impl_->focused; }
 std::vector<SDL_Gamepad*> Shell::gamepads() const {
     std::vector<SDL_Gamepad*> list;
@@ -582,6 +594,22 @@ void Shell::keepMenuKeys(bool keep) { impl_->keepKeys = keep; }
 void Shell::openAt(const std::string& entry) { impl_->entry = entry; }
 
 void Shell::import(const std::vector<std::filesystem::path>& files) { impl_->importFiles(files); }
+
+void Shell::pace(double picturesPerSecond) {
+    Impl& self = *impl_;
+    if (self.scripted) {
+        return;
+    }
+    const auto picture = static_cast<Uint64>(SDL_NS_PER_SECOND / picturesPerSecond);
+    const Uint64 now = SDL_GetTicksNS();
+    self.nextPicture += picture;
+    if (self.nextPicture < now && now - self.nextPicture > 5 * picture) {
+        self.nextPicture = now;  // the computer was busy, or a menu was open; do not hurry afterwards
+    }
+    if (self.nextPicture > now) {
+        SDL_DelayPrecise(self.nextPicture - now);
+    }
+}
 
 bool Shell::next(SDL_Event& event) {
     impl_->runScript();
@@ -618,6 +646,7 @@ Choice Shell::startMenu() {
     if (self.notes.empty()) {
         self.view = Impl::View::home;
     }
+    self.starting = true;
     self.drawer = Impl::Drawer::none;
     self.ui.focus(self.view == Impl::View::home ? "start" : "pageBack");
     while (!self.decision && !self.quit) {
@@ -634,6 +663,7 @@ Choice Shell::startMenu() {
         self.waitForNext(started);
     }
     self.notes.clear();
+    self.starting = false;
     self.leaveMenu();
     return self.quit ? Choice{Choice::What::quit, {}} : *self.decision;
 }
