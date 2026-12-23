@@ -1,9 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(reborn_kit VERSION 1.0.0 LANGUAGES CXX)
 
-if(NOT TARGET SDL3::SDL3)
-    find_package(SDL3 3.4 REQUIRED CONFIG)
-endif()
+include(cmake/sdl3.cmake)
+set(REBORN_KIT_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}" CACHE INTERNAL "")
 
 set(REBORN_EMBED
     "fontRegular|assets/fonts/OpenSans-Regular.ttf" "fontSemibold|assets/fonts/OpenSans-SemiBold.ttf"
@@ -74,4 +73,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(reborn_checks tests/checks.cpp)
     target_link_libraries(reborn_checks PRIVATE reborn_kit)
     add_test(NAME checks COMMAND reborn_checks)
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME package COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/package_check.py")
 endif()

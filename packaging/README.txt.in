@@ -1,0 +1,22 @@
+@REBORN_PACKAGE_NAME@ @REBORN_PACKAGE_VERSION@
+@REBORN_PACKAGE_SUMMARY@
+
+Start the program and follow the start menu. Under "Disks" you load the files
+of your original disks; you can also drop them on the window. They are only
+read, never changed.
+
+    Esc / gamepad Start   menu of the running game
+    F10                   next look
+    F11                   fullscreen
+
+Your settings and saved games are in your user folder, not here.
+
+News, help and source code:
+    https://github.com/Baulehrer/@REBORN_PACKAGE_ID@
+
+The licences of all parts are in the files beside this one.
+
+
+Deutsch: Starte das Programm und folge dem Startmenü. Unter "Disketten" lädst
+du die Dateien deiner Originaldisketten; du kannst sie auch ins Fenster
+ziehen. Sie werden nur gelesen, nie verändert. Esc öffnet das Menü im Spiel.

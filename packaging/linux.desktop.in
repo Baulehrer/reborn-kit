@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=@REBORN_PACKAGE_NAME@
+Comment=@REBORN_PACKAGE_SUMMARY@
+Exec=@REBORN_PACKAGE_ID@
+Icon=@REBORN_PACKAGE_ID@
+Terminal=false
+Categories=Game;
+Keywords=Amiga;Retro;

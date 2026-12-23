@@ -1,0 +1,25 @@
+# The part of a port's CMakeLists.txt that is the same everywhere: finds the kit and SDL. Every port has a copy of this
+# file as cmake/reborn-kit.cmake; only the revision may differ.
+set(REBORN_KIT_REVISION v1.0.0)
+
+set(REBORN_KIT_DIR "" CACHE PATH "Sources of the Reborn Kit; empty: beside this project, or downloaded")
+foreach(beside ../reborn-kit ../../reborn-kit)
+    if(NOT REBORN_KIT_DIR AND EXISTS "${PROJECT_SOURCE_DIR}/${beside}/include/reborn/shell.hpp")
+        get_filename_component(REBORN_KIT_DIR "${PROJECT_SOURCE_DIR}/${beside}" ABSOLUTE)
+    endif()
+endforeach()
+if(NOT REBORN_KIT_DIR)
+    include(FetchContent)
+    # SOURCE_SUBDIR has no CMakeLists.txt, so this only downloads.
+    FetchContent_Declare(reborn_kit GIT_REPOSITORY https://github.com/Baulehrer/reborn-kit.git GIT_TAG ${REBORN_KIT_REVISION} SOURCE_SUBDIR cmake)
+    FetchContent_MakeAvailable(reborn_kit)
+    set(REBORN_KIT_DIR "${reborn_kit_SOURCE_DIR}")
+endif()
+include("${REBORN_KIT_DIR}/cmake/sdl3.cmake")
+include("${REBORN_KIT_DIR}/cmake/package.cmake")
+add_subdirectory("${REBORN_KIT_DIR}" reborn-kit EXCLUDE_FROM_ALL)
+if(REBORN_STATIC AND MINGW)
+    add_link_options(-static)
+elseif(REBORN_STATIC AND UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
+    add_link_options(-static-libgcc -static-libstdc++)
+endif()
