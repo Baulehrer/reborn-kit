@@ -10,7 +10,7 @@ set(REBORN_EMBED
     "fontBold|assets/fonts/OpenSans-ExtraBold.ttf" "passVert|shaders/pass.vert" "canvasVert|shaders/canvas.vert"
     "canvasFrag|shaders/canvas.frag" "scaleFrag|shaders/scale.frag" "smoothFrag|shaders/smooth.frag"
     "retroFrag|shaders/retro.frag" "retroPlusFrag|shaders/retro_plus.frag" "finishFrag|shaders/finish.frag"
-    "lightFrag|shaders/light.frag" "ambientFrag|shaders/ambient.frag" "scalefx1Frag|shaders/scalefx1.frag"
+    "lightFrag|shaders/light.frag" "dotsFrag|shaders/dots.frag" "ambientFrag|shaders/ambient.frag" "scalefx1Frag|shaders/scalefx1.frag"
     "scalefx2Frag|shaders/scalefx2.frag" "scalefx3Frag|shaders/scalefx3.frag" "scalefx4Frag|shaders/scalefx4.frag"
     "superxbr1Frag|shaders/superxbr1.frag" "superxbr2Frag|shaders/superxbr2.frag"
     "superxbr3Frag|shaders/superxbr3.frag")

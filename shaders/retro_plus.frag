@@ -1,9 +1,10 @@
 // After the public domain CRT styled scan-line shader by Timothy Lottes: curved glass, shadow mask, soft beam.
-in vec2 uv;
+in vec2 screen;
 out vec4 result;
 uniform sampler2D source;
 uniform vec2 sourceSize;
 uniform vec2 targetSize;
+uniform vec4 cut;
 
 const float kHardScan = -8.0;
 const float kHardPix = -3.0;
@@ -46,14 +47,14 @@ vec3 mask(vec2 p) {
 }
 
 void main() {
-    vec2 bent = uv * 2.0 - 1.0;
+    vec2 bent = screen * 2.0 - 1.0;
     bent *= 1.0 + bent.yx * bent.yx * kWarp;
     bent = bent * 0.5 + 0.5;
     if (any(lessThan(bent, vec2(0.0))) || any(greaterThan(bent, vec2(1.0)))) {
         result = vec4(0.0, 0.0, 0.0, 1.0);
         return;
     }
-    vec2 p = bent * sourceSize;
+    vec2 p = (cut.xy + bent * (1.0 - cut.zw)) * sourceSize;
     vec2 cell = floor(p);
     vec2 d = 0.5 - fract(p);
     float visible = smoothstep(1.5, 3.0, targetSize.y / sourceSize.y);  // as for the other tube

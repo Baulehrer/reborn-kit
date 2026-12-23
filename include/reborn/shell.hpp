@@ -92,6 +92,9 @@ public:
         bool effects = false;
         bool stereo = true;
         bool languageInGame = true;  // may change while a game is running
+        bool decorates = false;
+        bool folders = false;        // the game may also be imported from a folder
+        bool disks = true;           // false: the game comes as files of any kind, not only on disks
     };
     [[nodiscard]] virtual Abilities abilities() { return {}; }
 
@@ -101,6 +104,9 @@ public:
     virtual bool load(int /*slot*/) { return false; }
 
     virtual void settingsChanged() {}
+
+    // Draws beside the running game, for example scores. Only with Abilities::decorates.
+    virtual void decorate(Canvas& /*canvas*/) {}
 };
 
 struct Choice {
@@ -128,7 +134,7 @@ public:
     Choice pauseMenu();
 
     // Shows a picture of the game, with a short message on it if there is one.
-    void show(const Frame& frame);
+    void show(const Frame& frame, const Dots* dots = nullptr);
     void message(Text text);
 
     // The next event for the game. The shell keeps F10, F11 and all of the window for itself.
@@ -138,8 +144,9 @@ public:
     [[nodiscard]] bool wantsQuit() const;
     [[nodiscard]] bool focused() const;
     [[nodiscard]] std::vector<SDL_Gamepad*> gamepads() const;  // the connected ones
-    // Waits until it is time for the next picture of the game. Test scripts do not wait.
-    void pace(double picturesPerSecond);
+    // Waits until it is time for the next picture of the game; 0: as fast as the screen shows them. Returns the
+    // seconds since the last picture, never more than a tenth. In test scripts time does not depend on the computer.
+    double pace(double picturesPerSecond);
     // Esc and Start belong to the game for a while, for example to leave an intro.
     void keepMenuKeys(bool keep);
 

@@ -387,7 +387,7 @@ const Entry* Shell::Impl::chosenEntry() const {
 
 void Shell::Impl::importFiles(const std::vector<std::filesystem::path>& files) {
     // This may take a moment.
-    toast = say("Reading the disks …", "Disketten werden gelesen …");
+    toast = port.abilities().disks ? say("Reading the disks …", "Disketten werden gelesen …") : say("Reading your files …", "Deine Dateien werden gelesen …");
     toastUntil = SDL_GetTicks() + 60000;
     Canvas& canvas = video->begin(false);
     ui.begin(canvas, theme, {});
@@ -413,7 +413,7 @@ void Shell::Impl::importFiles(const std::vector<std::filesystem::path>& files) {
     ui.focus(ready ? "pageBack" : "loadDisks");
 }
 
-void Shell::Impl::openDialog() {
+void Shell::Impl::openDialog(bool folder) {
     {
         const std::lock_guard lock(dialog->mutex);
         if (dialog->open) {
@@ -432,7 +432,11 @@ void Shell::Impl::openDialog() {
             state->files.push_back(pathOf(*files));
         }
     });
-    SDL_ShowOpenFileDialog(dialogDone, answer, video->window(), &dialog->filter, 1, nullptr, true);
+    if (folder) {
+        SDL_ShowOpenFolderDialog(dialogDone, answer, video->window(), nullptr, false);
+    } else {
+        SDL_ShowOpenFileDialog(dialogDone, answer, video->window(), &dialog->filter, 1, nullptr, true);
+    }
 }
 
 // --- Script for tests ------------------------------------------------------------------------------------
@@ -595,20 +599,28 @@ void Shell::openAt(const std::string& entry) { impl_->entry = entry; }
 
 void Shell::import(const std::vector<std::filesystem::path>& files) { impl_->importFiles(files); }
 
-void Shell::pace(double picturesPerSecond) {
+double Shell::pace(double picturesPerSecond) {
     Impl& self = *impl_;
     if (self.scripted) {
-        return;
+        return 1.0 / (picturesPerSecond > 0.0 ? picturesPerSecond : 50.0);
     }
-    const auto picture = static_cast<Uint64>(SDL_NS_PER_SECOND / picturesPerSecond);
-    const Uint64 now = SDL_GetTicksNS();
-    self.nextPicture += picture;
-    if (self.nextPicture < now && now - self.nextPicture > 5 * picture) {
-        self.nextPicture = now;  // the computer was busy, or a menu was open; do not hurry afterwards
+    Uint64 now = SDL_GetTicksNS();
+    if (picturesPerSecond > 0.0) {
+        const auto picture = static_cast<Uint64>(SDL_NS_PER_SECOND / picturesPerSecond);
+        self.nextPicture += picture;
+        if (self.nextPicture < now && now - self.nextPicture > 5 * picture) {
+            self.nextPicture = now;  // the computer was busy, or a menu was open; do not hurry afterwards
+        }
+        if (self.nextPicture > now) {
+            SDL_DelayPrecise(self.nextPicture - now);
+        }
+    } else if (now - self.lastPicture < 2 * SDL_NS_PER_MS) {
+        SDL_DelayPrecise(2 * SDL_NS_PER_MS);  // the driver does not wait for the screen
     }
-    if (self.nextPicture > now) {
-        SDL_DelayPrecise(self.nextPicture - now);
-    }
+    now = SDL_GetTicksNS();
+    const Uint64 passed = std::min<Uint64>(now - self.lastPicture, SDL_NS_PER_SECOND / 10);
+    self.lastPicture = now;
+    return static_cast<double>(passed) / static_cast<double>(SDL_NS_PER_SECOND);
 }
 
 bool Shell::next(SDL_Event& event) {
@@ -626,8 +638,20 @@ void Shell::message(Text text) {
     impl_->toastUntil = SDL_GetTicks() + 3000;
 }
 
-void Shell::show(const Frame& frame) {
+void Shell::show(const Frame& frame, const Dots* dots) {
     Impl& self = *impl_;
+    if (dots != nullptr) {
+        self.video->put(*dots);
+    }
+    const bool decorated = self.port.abilities().decorates;
+    if (decorated) {
+        self.video->put(frame);
+        Canvas& canvas = self.video->begin(true);
+        self.port.decorate(canvas);
+        self.drawToast(canvas);
+        self.video->finish();
+        return;
+    }
     if (self.toast.empty() || SDL_GetTicks() >= self.toastUntil) {
         self.toast.clear();
         self.video->show(frame);
@@ -682,6 +706,9 @@ Choice Shell::pauseMenu() {
         Canvas& canvas = self.video->begin(true);
         self.input.x = self.pointer.x / canvas.scale();
         self.input.y = self.pointer.y / canvas.scale();
+        if (self.port.abilities().decorates) {
+            self.port.decorate(canvas);
+        }
         self.ui.begin(canvas, self.theme, self.input);
         self.drawPause(canvas);
         self.ui.end();

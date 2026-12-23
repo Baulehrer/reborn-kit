@@ -65,7 +65,7 @@ struct Video::Impl {
     Canvas canvas;
 
     gl::Uint emptyArray = 0;
-    gl::Program scale, smooth, retro, retroPlus, finish, light, ambientSides;
+    gl::Program scale, smooth, retro, retroPlus, finish, light, ambientSides, dotMatrix;
     std::array<gl::Program, 4> scalefx;
     std::array<gl::Program, 3> superxbr;
 
@@ -74,9 +74,14 @@ struct Video::Impl {
     int width = 0, height = 0, columns = 1;
     float pixelAspect = 1.0F;
     bool wide = false;
+    Rect place{0.0F, 0.0F, 1.0F, 1.0F};
+    Rect part;
     bool someFine = false;
     std::vector<std::uint32_t> all, coarse, doubled;  // red in the lowest byte
     std::vector<std::uint8_t> lineKinds;
+    std::vector<std::uint32_t> lamps;
+    PixelTexture lampTexture;
+    Rect lampPlace;  // empty: no display
     PixelTexture allTexture, coarseTexture, doubledTexture, linesTexture;
     Chain coarseChain, fineChain;
     std::array<gl::Surface, 2> glowLight, sideLight;
@@ -94,6 +99,11 @@ struct Video::Impl {
         return {std::max(w, 1), std::max(h, 1)};
     }
     [[nodiscard]] Rect target() const;
+    // Names what of the picture is not shown.
+    void cutTo(const gl::Program& program) const {
+        const auto w = static_cast<float>(width), h = static_cast<float>(height);
+        program.set("cut", part.x / w, part.y / h, 1.0F - part.w / w, 1.0F - part.h / h);
+    }
 
     void bind(int unit, gl::Uint texture) const {
         gl::ActiveTexture(gl::kTexture0 + static_cast<gl::Enum>(unit));
@@ -106,11 +116,18 @@ struct Video::Impl {
         gl::DrawArrays(gl::kTriangleStrip, 0, 4);
     }
 
+    // A game may draw into windows of its own in between.
+    void useContext() const {
+        if (SDL_GL_GetCurrentContext() != context) {
+            SDL_GL_MakeCurrent(window, context);
+        }
+    }
     void take(const Frame& frame);
     void enlarge(const gl::Program& program, gl::Uint texture, int w, int h, gl::Surface& to);
     void process(Chain& chain, gl::Uint texture, int w, int h, int targetW, int targetH);
     void makeLight(std::array<gl::Surface, 2>& surfaces, int w, int h, bool brightOnly, int rounds);
     void drawPicture();
+    void drawDots();
     void swap();
 };
 
@@ -174,6 +191,8 @@ void Video::Impl::buildPrograms(bool embedded) {
     build(retroPlus, "retro plus", data::retroPlusFrag);
     build(light, "light", data::lightFrag);
     build(ambientSides, "ambient", data::ambientFrag);
+    build(dotMatrix, "dots", data::dotsFrag);
+    dotMatrix.set("flip", 1.0F);
     build(finish, "finish", data::finishFrag);
     finish.set("coarse", 0);
     finish.set("fine", 1);
@@ -197,26 +216,30 @@ void Video::Impl::buildPrograms(bool embedded) {
 // The place of the picture in the window, in pixels.
 Rect Video::Impl::target() const {
     const auto [windowW, windowH] = size();
-    const auto w = static_cast<float>(windowW), h = static_cast<float>(windowH);
+    const float w = static_cast<float>(windowW) * place.w, h = static_cast<float>(windowH) * place.h;
+    const float left = static_cast<float>(windowW) * place.x, top = static_cast<float>(windowH) * place.y;
     // Pictures that show more at the sides are 16:9 with square pixels.
     const float aspect = settings.format == Format::pixel || wide ? 1.0F : pixelAspect;
-    const float unitW = static_cast<float>(width) / static_cast<float>(columns) * aspect;
-    const auto unitH = static_cast<float>(height);
+    const float unitW = part.w / static_cast<float>(columns) * aspect;
+    const float unitH = part.h;
     float factor = std::min(w / unitW, h / unitH);
     if (settings.format == Format::pixel && factor >= 1.0F) {
         factor = std::floor(factor);
     }
     const float pictureW = std::round(unitW * factor), pictureH = std::round(unitH * factor);
-    return {std::floor((w - pictureW) / 2), std::floor((h - pictureH) / 2), pictureW, pictureH};
+    return {std::floor(left + (w - pictureW) / 2), std::floor(top + (h - pictureH) / 2), pictureW, pictureH};
 }
 
 void Video::Impl::take(const Frame& frame) {
+    useContext();
     present = true;
     width = frame.width;
     height = frame.height;
     columns = frame.columnsPerPixel == 2 && frame.width % 2 == 0 ? 2 : 1;
     pixelAspect = frame.pixelAspect;
     wide = frame.wide;
+    place = frame.area;
+    part = frame.part.w > 0.0F && frame.part.h > 0.0F ? frame.part : Rect{0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height)};
     const auto w = static_cast<std::size_t>(width), h = static_cast<std::size_t>(height);
     const std::size_t stride = frame.stride > 0 ? static_cast<std::size_t>(frame.stride) : w;
     all.resize(w * h);
@@ -258,20 +281,24 @@ void Video::Impl::take(const Frame& frame) {
 void Video::Impl::enlarge(const gl::Program& program, gl::Uint texture, int w, int h, gl::Surface& to) {
     program.use();
     program.set("sourceSize", static_cast<float>(w), static_cast<float>(h));
-    program.set("targetSize", static_cast<float>(to.width), static_cast<float>(to.height));
+    // As large as the whole picture would be.
+    program.set("targetSize", static_cast<float>(to.width) * static_cast<float>(width) / part.w,
+                static_cast<float>(to.height) * static_cast<float>(height) / part.h);
+    cutTo(program);
     bind(0, texture);
     drawTo(to);
 }
 
 void Video::Impl::process(Chain& chain, gl::Uint texture, int w, int h, int targetW, int targetH) {
     chain.output.resize(targetW, targetH, true);
+    const auto wholeH = static_cast<int>(static_cast<float>(targetH) * static_cast<float>(height) / part.h);
     switch (settings.look) {
         case Look::original: enlarge(scale, texture, w, h, chain.output); return;
         case Look::retro: enlarge(retro, texture, w, h, chain.output); return;
         case Look::retroPlus: enlarge(retroPlus, texture, w, h, chain.output); return;
         case Look::enhanced: {
             // Three times as large, or nine times on large screens, and then to the size of the window.
-            const std::size_t rounds = targetH > h * 3 ? 2 : 1;
+            const std::size_t rounds = wholeH > h * 3 ? 2 : 1;
             for (std::size_t round = 0; round < rounds; ++round) {
                 auto& steps = chain.steps[round];
                 gl::Uint from = texture;
@@ -292,7 +319,7 @@ void Video::Impl::process(Chain& chain, gl::Uint texture, int w, int h, int targ
             return;
         }
         case Look::enhancedPlus: {
-            const std::size_t rounds = targetH > h * 2 ? 2 : 1;
+            const std::size_t rounds = wholeH > h * 2 ? 2 : 1;
             // Every round moves the picture by a part of a pixel of its source (measured).
             const float moved = rounds == 2 ? 0.585F : 0.39F;
             smooth.use();
@@ -380,6 +407,7 @@ void Video::Impl::drawPicture() {
     gl::Viewport(static_cast<int>(area.x), windowH - static_cast<int>(area.y) - h, w, h);
     finish.use();
     finish.set("glow", glow);
+    cutTo(finish);
     bind(0, coarseChain.output.texture);
     bind(1, someFine ? fineChain.output.texture : coarseChain.output.texture);
     bind(2, linesTexture.id);
@@ -390,6 +418,27 @@ void Video::Impl::drawPicture() {
     }
     gl::DrawArrays(gl::kTriangleStrip, 0, 4);
     gl::ActiveTexture(gl::kTexture0);
+    drawDots();
+}
+
+void Video::Impl::drawDots() {
+    const auto [windowW, windowH] = size();
+    const float w = static_cast<float>(windowW) * lampPlace.w, h = static_cast<float>(windowH) * lampPlace.h;
+    if (w < 1.0F || h < 1.0F) {
+        return;
+    }
+    // Whole pixels for every dot, or there would be a pattern.
+    const float factor = std::min(w / static_cast<float>(lampTexture.width), h / static_cast<float>(lampTexture.height));
+    const float dot = factor >= 1.0F ? std::floor(factor) : factor;
+    const int dotsW = static_cast<int>(dot * static_cast<float>(lampTexture.width)), dotsH = static_cast<int>(dot * static_cast<float>(lampTexture.height));
+    const float x = static_cast<float>(windowW) * lampPlace.x + (w - static_cast<float>(dotsW)) / 2;
+    const float y = static_cast<float>(windowH) * lampPlace.y + (h - static_cast<float>(dotsH)) / 2;
+    gl::Viewport(static_cast<int>(x), windowH - static_cast<int>(y) - dotsH, dotsW, dotsH);
+    dotMatrix.use();
+    dotMatrix.set("sourceSize", static_cast<float>(lampTexture.width), static_cast<float>(lampTexture.height));
+    dotMatrix.set("targetSize", static_cast<float>(dotsW), static_cast<float>(dotsH));
+    bind(0, lampTexture.id);
+    gl::DrawArrays(gl::kTriangleStrip, 0, 4);
 }
 
 void Video::Impl::swap() {
@@ -438,12 +487,21 @@ void Video::apply(const Settings& settings) {
         // The look may need the picture in another form.
         std::vector<std::uint32_t> pixels(impl_->all.size());
         std::transform(impl_->all.begin(), impl_->all.end(), pixels.begin(), swapped);
-        Frame frame{pixels.data(), impl_->width, impl_->height, 0, impl_->columns, impl_->pixelAspect, impl_->wide};
+        Frame frame{pixels.data(), impl_->width, impl_->height, 0, impl_->columns, impl_->pixelAspect, impl_->wide, impl_->place, impl_->part};
         impl_->take(frame);
     }
 }
 
 void Video::put(const Frame& frame) { impl_->take(frame); }
+
+void Video::put(const Dots& dots) {
+    impl_->useContext();
+    const auto count = static_cast<std::size_t>(dots.width) * static_cast<std::size_t>(dots.height);
+    impl_->lamps.resize(count);
+    std::transform(dots.pixels, dots.pixels + count, impl_->lamps.begin(), swapped);
+    impl_->lampTexture.upload(impl_->lamps.data(), dots.width, dots.height);
+    impl_->lampPlace = dots.area;
+}
 
 void Video::show(const Frame& frame) {
     impl_->take(frame);
@@ -452,6 +510,7 @@ void Video::show(const Frame& frame) {
 }
 
 Canvas& Video::begin(bool overGame) {
+    impl_->useContext();
     const auto [w, h] = impl_->size();
     if (overGame && impl_->present) {
         impl_->drawPicture();
@@ -461,6 +520,7 @@ Canvas& Video::begin(bool overGame) {
         gl::ClearColor(0, 0, 0, 1);
         gl::Clear(gl::kColorBufferBit);
     }
+    gl::Viewport(0, 0, w, h);
     impl_->canvas.impl().begin(w, h);
     return impl_->canvas;
 }
@@ -478,8 +538,8 @@ SDL_FPoint Video::toPicture(float x, float y) const {
         return {};
     }
     const Rect area = impl_->target();
-    return {(x * density() - area.x) * static_cast<float>(impl_->width) / area.w,
-            (y * density() - area.y) * static_cast<float>(impl_->height) / area.h};
+    const Rect& part = impl_->part;
+    return {part.x + (x * density() - area.x) * part.w / area.w, part.y + (y * density() - area.y) * part.h / area.h};
 }
 
 SDL_FPoint Video::toWindow(float x, float y) const {
@@ -487,15 +547,18 @@ SDL_FPoint Video::toWindow(float x, float y) const {
         return {};
     }
     const Rect area = impl_->target();
-    return {(area.x + x * area.w / static_cast<float>(impl_->width)) / density(),
-            (area.y + y * area.h / static_cast<float>(impl_->height)) / density()};
+    const Rect& part = impl_->part;
+    return {(area.x + (x - part.x) * area.w / part.w) / density(), (area.y + (y - part.y) * area.h / part.h) / density()};
 }
 
 SDL_Window* Video::window() const { return impl_->window; }
 int Video::width() const { return impl_->size()[0]; }
 int Video::height() const { return impl_->size()[1]; }
 bool Video::hasPicture() const { return impl_->present; }
-void Video::forgetPicture() { impl_->present = false; }
+void Video::forgetPicture() {
+    impl_->present = false;
+    impl_->lampPlace = {};
+}
 
 Image Video::lastPicture() const {
     Image image;

@@ -53,7 +53,8 @@ struct Shell::Impl {
     void save(bool now);
     void nextLook();
     void toggleFullscreen();
-    void openDialog();
+    void openDialog(bool folder);
+    [[nodiscard]] std::string diskWord() const;
     void importFiles(const std::vector<std::filesystem::path>& files);
     void refresh();
     void enterMenu();
@@ -127,6 +128,7 @@ struct Shell::Impl {
     std::string toast;
     Uint64 toastUntil = 0;
     Uint64 nextPicture = 0;  // of the game, in nanoseconds
+    Uint64 lastPicture = 0;
 
     std::deque<std::string> script;
     bool scripted = false;

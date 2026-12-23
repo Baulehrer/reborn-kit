@@ -13,6 +13,15 @@
 
 namespace reborn {
 
+struct Rect {
+    float x = 0.0F;
+    float y = 0.0F;
+    float w = 0.0F;
+    float h = 0.0F;
+
+    [[nodiscard]] bool contains(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+};
+
 // One picture of a game, 0x??RRGGBB.
 struct Frame {
     const std::uint32_t* pixels = nullptr;
@@ -22,15 +31,16 @@ struct Frame {
     int columnsPerPixel = 1;   // 2 if the picture is in the high resolution of the Amiga
     float pixelAspect = 16.0F / 15.0F;  // width of a low resolution pixel on a television, relative to its height
     bool wide = false;         // the game shows more at the sides
+    Rect area{0.0F, 0.0F, 1.0F, 1.0F};  // place in the window, in parts of its size
+    Rect part;                 // only this is shown, in pixels and parts of them; empty: everything
 };
 
-struct Rect {
-    float x = 0.0F;
-    float y = 0.0F;
-    float w = 0.0F;
-    float h = 0.0F;
-
-    [[nodiscard]] bool contains(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+// A display of lamps beside the picture, drawn as round dots.
+struct Dots {
+    const std::uint32_t* pixels = nullptr;  // 0x??RRGGBB
+    int width = 0;
+    int height = 0;
+    Rect area;  // place in the window, in parts of its size
 };
 
 class Canvas;
@@ -49,6 +59,7 @@ public:
     // A game: take over a picture, or take it over and show it.
     void put(const Frame& frame);
     void show(const Frame& frame);
+    void put(const Dots& dots);  // stays until the picture is forgotten
 
     // A menu: begin, draw with the canvas, then finish. A menu over a game shows its last picture behind.
     Canvas& begin(bool overGame);

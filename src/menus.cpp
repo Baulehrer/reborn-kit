@@ -303,11 +303,15 @@ void Shell::Impl::drawSlots(Canvas& canvas, const Rect& area) {
     canvas.textIn({area.x + 4, area.y + area.h - 22, area.w - 8, 22}, slotNote, Face::semibold, 13, theme.highlight);
 }
 
+std::string Shell::Impl::diskWord() const {
+    return port.abilities().disks ? say("Disks", "Disketten") : say("Game files", "Spieldateien");
+}
+
 void Shell::Impl::drawDisks(Canvas& canvas, const Rect& area) {
     const float leftW = std::min(430.0F, area.w * 0.48F);
     const float rightX = area.x + leftW + 26, rightW = area.w - leftW - 26;
     float y = area.y;
-    ui.label(area.x, y, say("Your disks", "Deine Disketten"));
+    ui.label(area.x, y, port.abilities().disks ? say("Your disks", "Deine Disketten") : say("Your game files", "Deine Spieldateien"));
     y += 22;
     const float row = std::min(48.0F, (area.h - 26) / static_cast<float>(std::max<std::size_t>(disks.size(), 1)));
     for (const Disk& disk : disks) {
@@ -323,10 +327,18 @@ void Shell::Impl::drawDisks(Canvas& canvas, const Rect& area) {
         y += row;
     }
     // Right: the button, what to do, and what became of the last files.
-    if (ui.button("loadDisks", {rightX, area.y + 22, std::min(rightW, 330.0F), 50}, say("Load disks …", "Disketten laden …"), true, Icon::folder, true)) {
-        openDialog();
+    const Port::Abilities can = port.abilities();
+    if (ui.button("loadDisks", {rightX, area.y + 22, std::min(rightW, 330.0F), 50},
+                  can.disks ? say("Load disks …", "Disketten laden …") : say("Load files …", "Dateien laden …"), true, Icon::folder, true)) {
+        openDialog(false);
     }
     float textY = area.y + 88;
+    if (can.folders) {
+        if (ui.button("loadFolder", {rightX, area.y + 80, std::min(rightW, 330.0F), 38}, say("Choose a folder …", "Ordner wählen …"), false, Icon::folder, true)) {
+            openDialog(true);
+        }
+        textY += 46;
+    }
     textY += canvas.paragraph(rightX, textY, rightW,
                               say("Or drag the files into this window.", "Oder zieh die Dateien in dieses Fenster."), Face::semibold, 13.5F, theme.text) + 8;
     textY += canvas.paragraph(rightX, textY, rightW, say(port.diskHelp()), Face::regular, 13, theme.textMuted) + 12;
@@ -411,7 +423,7 @@ void Shell::Impl::drawHead(Canvas& canvas, float left, float width) {
     if (button("controls", Icon::gamepad, view == View::controls, say("Controls", "Steuerung"))) {
         show(View::controls);
     }
-    if (button("disks", Icon::disk, view == View::disks, say("Disks", "Disketten"))) {
+    if (button("disks", Icon::disk, view == View::disks, diskWord())) {
         show(View::disks);
     }
     right -= 10;
@@ -444,7 +456,7 @@ void Shell::Impl::drawHome(Canvas& canvas, const Rect& area) {
     if (chosen->cover.empty()) {
         canvas.gradient(cover, theme.panelRaised, theme.panel, theme.panel, theme.panelDark);
         canvas.icon(Icon::disk, {cover.x + cover.w / 2 - 36, cover.y + cover.h / 2 - 48, 72, 72}, theme.line);
-        canvas.textIn({cover.x, cover.y + cover.h / 2 + 32, cover.w, 20}, say("Load disks for the picture", "Bild kommt von deinen Disketten"),
+        canvas.textIn({cover.x, cover.y + cover.h / 2 + 32, cover.w, 20}, port.abilities().disks ? say("Load disks for the picture", "Bild kommt von deinen Disketten") : say("Load files for the picture", "Bild kommt von deinen Dateien"),
                       Face::semibold, 12, theme.textMuted, Align::centre);
     } else {
         canvas.cover(chosen->cover, cover);
@@ -463,7 +475,7 @@ void Shell::Impl::drawHome(Canvas& canvas, const Rect& area) {
     y += 34;
     const std::string status = !chosen->status.empty() ? say(chosen->status)
                                : chosen->playable      ? say("Ready to play", "Spielbereit")
-                                                       : say("Disks are missing", "Disketten fehlen");
+                                                       : (port.abilities().disks ? say("Disks are missing", "Disketten fehlen") : say("Game files are missing", "Spieldateien fehlen"));
     canvas.icon(chosen->playable ? Icon::check : Icon::warning, {x, y, 20, 20}, chosen->playable ? theme.ready : theme.warning);
     canvas.textIn({x + 28, y, width - 28, 20}, status, Face::semibold, 14.5F, chosen->playable ? theme.ready : theme.warning);
     const float buttonW = std::min(width, 340.0F);
@@ -472,7 +484,7 @@ void Shell::Impl::drawHome(Canvas& canvas, const Rect& area) {
         if (ui.button("start", start, chosen->startLabel.empty() ? say("Start game", "Spiel starten") : say(chosen->startLabel), true, Icon::play, true)) {
             decision = Choice{Choice::What::start, chosen->id};
         }
-    } else if (ui.button("start", start, say("Load disks", "Disketten laden"), true, Icon::disk, true)) {
+    } else if (ui.button("start", start, port.abilities().disks ? say("Load disks", "Disketten laden") : say("Load game files", "Dateien laden"), true, Icon::disk, true)) {
         view = View::disks;
         ui.focus("loadDisks");
     }
@@ -563,7 +575,7 @@ void Shell::Impl::drawStart(Canvas& canvas) {
     ui.endScroll();
     const auto present = static_cast<std::size_t>(std::count_if(disks.begin(), disks.end(), [](const Disk& d) { return d.present; }));
     const Rect diskBox{body.x, body.y + body.h - disksHeight, kSide, disksHeight};
-    if (ui.listItem("diskState", diskBox, say("Disks", "Disketten"),
+    if (ui.listItem("diskState", diskBox, diskWord(),
                     std::to_string(present) + say(" of ", " von ") + std::to_string(disks.size()) + say(" ready", " bereit"), false, Icon::disk, true)) {
         view = View::disks;
         ui.focus("loadDisks");
@@ -574,7 +586,7 @@ void Shell::Impl::drawStart(Canvas& canvas) {
         drawHome(canvas, main);
     } else {
         panel(canvas, theme, main, true);
-        const std::string title = view == View::disks ? say("Disks", "Disketten") : view == View::controls ? say("Controls", "Steuerung") : say("About", "Info");
+        const std::string title = view == View::disks ? diskWord() : view == View::controls ? say("Controls", "Steuerung") : say("About", "Info");
         canvas.textIn({main.x + 24, main.y + 18, main.w - 220, 36}, upper(title), Face::bold, 25, theme.textStrong, Align::left, 1.2F);
         if (ui.button("pageBack", {main.x + main.w - 164, main.y + 20, 140, 36}, say("Back", "Zurück"), false, Icon::left, true)) {
             view = View::home;

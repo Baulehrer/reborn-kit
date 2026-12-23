@@ -84,7 +84,7 @@ struct Blob {
 };
 extern const Blob fontRegular, fontSemibold, fontBold;
 extern const Blob passVert, canvasVert, canvasFrag, scaleFrag, smoothFrag, retroFrag, retroPlusFrag, finishFrag,
-    lightFrag, ambientFrag, scalefx1Frag, scalefx2Frag, scalefx3Frag, scalefx4Frag, superxbr1Frag, superxbr2Frag,
+    lightFrag, dotsFrag, ambientFrag, scalefx1Frag, scalefx2Frag, scalefx3Frag, scalefx4Frag, superxbr1Frag, superxbr2Frag,
     superxbr3Frag;
 }  // namespace data
 
