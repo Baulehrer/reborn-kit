@@ -80,8 +80,13 @@ def check(program, needed, known):
 
 
 def tar(folder, target):
+    def nobody(entry):
+        entry.uid = entry.gid = 0
+        entry.uname = entry.gname = ""
+        return entry
+
     with tarfile.open(target, "w:xz") as archive:
-        archive.add(folder, arcname=folder.name, filter=lambda entry: entry.replace(uid=0, gid=0, uname="", gname="", deep=False))
+        archive.add(folder, arcname=folder.name, filter=nobody)
 
 
 def linux(args, work, output, base):
