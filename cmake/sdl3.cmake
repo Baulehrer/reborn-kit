@@ -1,5 +1,5 @@
 # SDL 3: the installed one, or with REBORN_STATIC built into the program as in the packages.
-option(REBORN_STATIC "Build SDL and the runtime of the compiler into the program, as in the packages" OFF)
+option(REBORN_STATIC "Build SDL and the runtime of the compiler into the program, as in the packages" ${EMSCRIPTEN})
 if(REBORN_STATIC AND NOT TARGET SDL3-static)
     include(FetchContent)
     if(POLICY CMP0135)

@@ -31,6 +31,9 @@ add_custom_command(OUTPUT "${embedded}"
 
 add_library(reborn_kit STATIC src/canvas.cpp src/gl.cpp src/image.cpp src/menus.cpp src/pattern.cpp src/settings.cpp
                               src/shell.cpp src/ui.cpp src/video.cpp "${embedded}")
+if(EMSCRIPTEN)
+    target_sources(reborn_kit PRIVATE src/web.cpp)
+endif()
 add_library(reborn::kit ALIAS reborn_kit)
 target_compile_features(reborn_kit PUBLIC cxx_std_20)
 set_target_properties(reborn_kit PROPERTIES CXX_EXTENSIONS OFF POSITION_INDEPENDENT_CODE ON)

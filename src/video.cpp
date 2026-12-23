@@ -4,6 +4,7 @@
 #include "gl.hpp"
 #include "reborn/canvas.hpp"
 #include "reborn/theme.hpp"
+#include "web.hpp"
 
 #include <algorithm>
 #include <array>
@@ -148,7 +149,11 @@ void Video::Impl::open(const std::string& title, bool embedded) {
     if (const char* wanted = std::getenv("REBORN_SIZE")) {  // for tests, as 1600x900
         std::sscanf(wanted, "%dx%d", &w, &h);
     }
-    window = SDL_CreateWindow(title.c_str(), w, h, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#ifdef __EMSCRIPTEN__
+    flags |= SDL_WINDOW_FILL_DOCUMENT;
+#endif
+    window = SDL_CreateWindow(title.c_str(), w, h, flags);
     if (window == nullptr) {
         throw sdlError("Cannot open a window");
     }
@@ -460,11 +465,18 @@ void Video::Impl::swap() {
         }
         saveTo.clear();
     }
+#ifdef __EMSCRIPTEN__
+    web::nextPicture();
+#else
     SDL_GL_SwapWindow(window);
+#endif
 }
 
 Video::Video(const std::string& title, const Settings& settings, const Theme& theme) : impl_(std::make_unique<Impl>()) {
     impl_->ambient = theme.skyBottom;
+#ifdef __EMSCRIPTEN__
+    impl_->open(title, true);
+#else
     try {
         impl_->open(title, false);
     } catch (const std::exception& problem) {
@@ -472,6 +484,7 @@ Video::Video(const std::string& title, const Settings& settings, const Theme& th
         impl_->close();
         impl_->open(title, true);
     }
+#endif
     apply(settings);
 }
 

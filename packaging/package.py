@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """Makes the packages of a Reborn port from its build folder. Called by the target "package-files" (cmake/package.cmake)."""
 import argparse
+import base64
+import gzip
 import hashlib
+import html
+import json
 import os
 from pathlib import Path
 import re
@@ -139,12 +143,38 @@ def macos(args, work, output, base):
     run("ditto", "-c", "-k", "--keepParent", bundle, output / f"{base}-macos-preview.zip")
 
 
+def small_icon(path):
+    """The PNG file with 128 x 128 pixels inside of the icon for macOS."""
+    data = path.read_bytes()
+    start = data.index(b"ic07")
+    return data[start + 8:start + int.from_bytes(data[start + 4:start + 8], "big")]
+
+
+def web(args, _, output, base):
+    """One HTML file that works without a server and without a network."""
+    page = Path(__file__).with_name("web.html").read_text(encoding="utf-8")
+
+    def packed(path):
+        return base64.b64encode(gzip.compress(path.read_bytes(), 9, mtime=0)).decode()
+
+    licences = "\n\n".join(f"{'=' * 78}\n{Path(name).name}\n\n{Path(name).read_text(encoding='utf-8', errors='replace')}" for name in args.licence if name)
+    values = {"NAME": args.name, "ICON": "data:image/png;base64," + base64.b64encode(small_icon(args.icons / "icon.icns")).decode(),
+              "LICENCES": html.escape(licences), "ENV": json.dumps(dict(pair.split("=", 1) for pair in args.env)), "STORE": args.store,
+              "PROGRAM": packed(args.program.with_suffix(".wasm")), "CODE": packed(args.program)}
+    (output / f"{base}-web.html").write_text(re.sub(r"@([A-Z]+)@", lambda match: values[match[1]], page), encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("build", "icons"):
         parser.add_argument(f"--{name}", type=lambda text: Path(text).resolve(), required=True)
     for name in ("config", "cmake", "id", "name", "version", "system", "processor", "strip", "objdump"):
         parser.add_argument(f"--{name}", default="")
+    # For the browser
+    parser.add_argument("--program", type=lambda text: Path(text).resolve())
+    parser.add_argument("--store", default="/store")
+    for name in ("env", "licence"):
+        parser.add_argument(f"--{name}", action="append", default=[])
     args = parser.parse_args()
     work = args.build / "package-work"
     output = args.build / "packages"
@@ -152,7 +182,7 @@ def main():
         shutil.rmtree(output)
     output.mkdir(parents=True)
     work.mkdir(exist_ok=True)
-    {"Linux": linux, "Windows": windows, "Darwin": macos}[args.system](args, work, output, args.name.replace(" ", "-"))
+    {"Linux": linux, "Windows": windows, "Darwin": macos, "Emscripten": web}[args.system](args, work, output, args.name.replace(" ", "-"))
     for path in files(output):
         print(f"{path.name}  {path.stat().st_size / 1e6:.1f} MB")
 

@@ -1,5 +1,6 @@
 // What the start menu and the menu of the running game look like.
 #include "shell_impl.hpp"
+#include "web.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -363,6 +364,10 @@ void Shell::Impl::drawDisks(Canvas& canvas, const Rect& area) {
 void Shell::Impl::openOutside(const std::string& target) {
     std::string address = target;
     if (target.find("://") == std::string::npos) {
+#ifdef __EMSCRIPTEN__
+        web::download(target);
+        return;
+#endif
         address = target.starts_with("/") ? "file://" : "file:///";
         for (const char letter : target) {
             const auto byte = static_cast<unsigned char>(letter);
@@ -394,13 +399,22 @@ void Shell::Impl::drawAbout(Canvas& canvas, const Rect& area) {
         }
         linkX += button.w + 12;
     }
+#ifdef __EMSCRIPTEN__
+    const std::string licences = say("Licences", "Lizenzen");
+    if (ui.button("licences", {linkX, area.y, canvas.textWidth(licences, Face::semibold, 14.0F) + 76, 40}, licences, false, Icon::info, true)) {
+        web::showLicences();
+    }
+    const bool linked = true;
+#else
+    const bool linked = !links.empty();
+#endif
     std::vector<Text> paragraphs = port.about();
     paragraphs.emplace_back(
         "Menus and picture: Reborn Kit (MIT licence). Filters: CRT by Hyllian (MIT), CRT by Timothy Lottes (public domain), "
         "ScaleFX by Sp00kyFox (MIT), Super xBR by Hyllian (MIT). Typeface: Open Sans (OFL). Built with SDL 3.",
         "Menüs und Bild: Reborn Kit (MIT-Lizenz). Filter: CRT von Hyllian (MIT), CRT von Timothy Lottes (gemeinfrei), "
         "ScaleFX von Sp00kyFox (MIT), Super xBR von Hyllian (MIT). Schrift: Open Sans (OFL). Gebaut mit SDL 3.");
-    const float head = links.empty() ? 0.0F : 58.0F;
+    const float head = linked ? 58.0F : 0.0F;
     const Rect list{area.x, area.y + head, std::min(area.w - 8, 860.0F), area.h - head};
     float height = 0;
     for (const Text& text : paragraphs) {

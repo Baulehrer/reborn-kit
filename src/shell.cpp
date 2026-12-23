@@ -1,6 +1,7 @@
 #include "shell_impl.hpp"
 
 #include "pattern.hpp"
+#include "web.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -95,6 +96,9 @@ std::filesystem::path userFolder(const std::string& name) {
 
 Shell::Impl::Impl(Port& p, Theme t, std::filesystem::path f, const Settings& defaults)
     : port(p), theme(std::move(t)), file(std::move(f)), settings(readSettings(file, defaults)) {
+#ifdef __EMSCRIPTEN__
+    web::start();
+#endif
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         throw std::runtime_error(std::string("Cannot start SDL: ") + SDL_GetError());
     }
@@ -107,6 +111,9 @@ Shell::Impl::Impl(Port& p, Theme t, std::filesystem::path f, const Settings& def
         }
         scripted = true;
     }
+#ifdef __EMSCRIPTEN__
+    settings.fullscreen = false;  // only after a click
+#endif
     video = std::make_unique<Video>(theme.title, settings, theme);
     background = theme.background.empty() ? makeBackground(theme, 1280, 720) : theme.background;
 }
@@ -197,6 +204,9 @@ bool Shell::Impl::common(const SDL_Event& event) {
             }
             return false;
         case SDL_EVENT_WINDOW_FOCUS_GAINED: focused = true; return false;
+#ifdef __EMSCRIPTEN__
+        case SDL_EVENT_WINDOW_LEAVE_FULLSCREEN: settings.fullscreen = false; return false;  // the browser has its own keys
+#endif
         case SDL_EVENT_DROP_FILE: dropped.push_back(pathOf(event.drop.data)); return true;
         case SDL_EVENT_DROP_COMPLETE:
             if (!inMenu && !dropped.empty()) {
@@ -339,9 +349,15 @@ void Shell::Impl::readMenuInput(bool pausing) {
     // Nothing moves by itself, so the menu sleeps until something happens.
     const bool still = !active && !scripted && stickX == 0 && stickY == 0 && heldX == 0 && heldY == 0 && !input.held;
     active = false;
+#ifdef __EMSCRIPTEN__
+    if (still) {
+        web::wait(30);
+    }
+#else
     if (still && SDL_WaitEventTimeout(&event, 120)) {
         handle();
     }
+#endif
     while (SDL_PollEvent(&event)) {
         handle();
     }
@@ -401,6 +417,9 @@ void Shell::Impl::importFiles(const std::vector<std::filesystem::path>& files) {
     } catch (const std::exception& problem) {
         notes = {{false, Text(std::string(problem.what()))}};
     }
+#ifdef __EMSCRIPTEN__
+    web::forget(files);
+#endif
     refresh();
     if (const Entry* chosen = chosenEntry(); chosen != nullptr && !chosen->playable) {
         const auto playable = std::find_if(entries.begin(), entries.end(), [](const Entry& e) { return e.playable; });
@@ -414,6 +433,12 @@ void Shell::Impl::importFiles(const std::vector<std::filesystem::path>& files) {
 }
 
 void Shell::Impl::openDialog(bool folder) {
+#ifdef __EMSCRIPTEN__
+    web::choose(port.fileKinds(), folder, [state = dialog](std::vector<std::filesystem::path> files) {
+        const std::lock_guard lock(state->mutex);
+        state->files = std::move(files);
+    });
+#else
     {
         const std::lock_guard lock(dialog->mutex);
         if (dialog->open) {
@@ -437,6 +462,7 @@ void Shell::Impl::openDialog(bool folder) {
     } else {
         SDL_ShowOpenFileDialog(dialogDone, answer, video->window(), &dialog->filter, 1, nullptr, true);
     }
+#endif
 }
 
 // --- Script for tests ------------------------------------------------------------------------------------
@@ -561,10 +587,14 @@ void Shell::Impl::leaveMenu() {
 
 void Shell::Impl::waitForNext(Uint64 started) {
     // The screen sets the pace; this is for drivers that do not wait for it.
+#ifdef __EMSCRIPTEN__
+    (void)started;  // the browser always waits
+#else
     const Uint64 used = SDL_GetTicks() - started;
     if (used < 7 && !scripted) {
         SDL_Delay(static_cast<Uint32>(14 - used));
     }
+#endif
 }
 
 Shell::Shell(Port& port, Theme theme, std::filesystem::path settingsFile, const Settings& defaults)
@@ -611,9 +641,17 @@ double Shell::pace(double picturesPerSecond) {
         if (self.nextPicture < now && now - self.nextPicture > 5 * picture) {
             self.nextPicture = now;  // the computer was busy, or a menu was open; do not hurry afterwards
         }
+#ifdef __EMSCRIPTEN__
+        while (self.nextPicture > now + SDL_NS_PER_MS) {
+            // Short waits last too long in a browser, but it is punctual with its pictures.
+            web::nextPicture();
+            now = SDL_GetTicksNS();
+        }
+#else
         if (self.nextPicture > now) {
             SDL_DelayPrecise(self.nextPicture - now);
         }
+#endif
     } else if (now - self.lastPicture < 2 * SDL_NS_PER_MS) {
         SDL_DelayPrecise(2 * SDL_NS_PER_MS);  // the driver does not wait for the screen
     }

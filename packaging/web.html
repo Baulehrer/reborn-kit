@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>@NAME@</title>
+<link rel="icon" href="@ICON@">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #eee; font: 16px/1.5 system-ui, sans-serif; }
+  canvas { display: block; outline: none; touch-action: none; }
+  .page { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    padding: 24px; box-sizing: border-box; background: #0c0c10; text-align: center; z-index: 2; }
+  .page[hidden] { display: none; }
+  .page img { width: 128px; height: 128px; }
+  .page pre { flex: 1; width: min(100%, 100ch); overflow: auto; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+  button { background: #eee; color: #111; border: 0; border-radius: 6px; padding: 10px 22px; font: inherit; font-weight: 600; cursor: pointer; }
+</style>
+<canvas id="canvas" tabindex="-1"></canvas>
+<div class="page" id="message"><img src="@ICON@" alt=""><div id="text" role="status">Loading @NAME@ …</div><button id="again" hidden>Start again</button></div>
+<div class="page" id="licences" hidden><pre>@LICENCES@</pre><button id="close">Close</button></div>
+<script type="text/plain" id="program">@PROGRAM@</script>
+<script type="text/plain" id="code">@CODE@</script>
+<script>
+  "use strict";
+  const part = id => document.getElementById(id);
+  const say = (text, again) => { part("text").textContent = text; part("again").hidden = !again; part("message").hidden = false; };
+  const unpack = async id => {
+    const packed = Uint8Array.from(atob(part(id).textContent), letter => letter.charCodeAt(0));
+    part(id).remove();
+    return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  };
+  part("again").onclick = () => location.reload();
+  part("close").onclick = () => { part("licences").hidden = true; part("canvas").focus(); };
+  part("canvas").oncontextmenu = event => event.preventDefault();
+  // Esc opens the menu of the game even in fullscreen, where the browser allows it.
+  document.addEventListener("fullscreenchange", () => document.fullscreenElement && navigator.keyboard?.lock?.(["Escape"]).catch(() => {}));
+
+  var Module = {
+    canvas: part("canvas"),
+    print: text => console.log(text),
+    printErr: text => console.warn(text),
+    rebornShow: id => { part(id).hidden = false; },
+    onAbort: reason => say("The game had to stop: " + reason, true),
+    onExit: code => say(code ? "The game had to stop. The console of the browser has the reason." : "Thank you for playing!", true),
+    preRun: [() => {
+      Object.assign(Module.ENV, @ENV@, window.rebornEnv);
+      // Imported files, saved games and settings stay in this browser.
+      const store = "@STORE@";
+      Module.FS.mkdirTree(store);
+      Module.FS.mount(Module.IDBFS, { autoPersist: true }, store);
+      Module.addRunDependency("store");
+      const opened = Date.now();
+      Module.FS.syncfs(true, error => {
+        if (error) console.warn("This browser keeps no files. You have to load the disks again next time.", error);
+        console.log("Files of the browser read in " + (Date.now() - opened) + " ms");
+        Module.removeRunDependency("store");
+      });
+      navigator.storage?.persist?.();
+    }],
+    onRuntimeInitialized: () => { part("message").hidden = true; },
+  };
+  (async () => {
+    if (!window.DecompressionStream || !window.WebGL2RenderingContext || !WebAssembly.Suspending) {
+      say("@NAME@ needs a newer browser: a current Firefox, Chrome or Edge.");
+      return;
+    }
+    Module.wasmBinary = await unpack("program");
+    const code = document.createElement("script");
+    code.src = URL.createObjectURL(new Blob([await unpack("code")], { type: "text/javascript" }));
+    document.body.append(code);
+  })().catch(error => say("@NAME@ could not start: " + error));
+</script>
+</html>

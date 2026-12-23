@@ -3,13 +3,19 @@
 # Everything a port needs to become a package, the same for all of them. TARGET is also the name of the program. ICONS is
 # a folder with icon.png (512 x 512), icon.ico and icon.icns, see packaging/make_icons.py. DATA is a folder with files the
 # program reads at run time: "data" beside the program on Windows and in the build folder, share/TARGET on Linux, and
-# Resources/data on macOS.
+# Resources/data on macOS. The WEB_ values are for the browser, see web.cmake.
 #
 # "cmake --build BUILD --target package-files" writes the packages of this system to BUILD/packages.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
+include("${CMAKE_CURRENT_LIST_DIR}/web.cmake")
+
 function(reborn_package target)
-    cmake_parse_arguments(PARSE_ARGV 1 P "" "NAME;SUMMARY;ICONS;DATA" "LICENSES")
+    if(EMSCRIPTEN)
+        reborn_web(${target} ${ARGN})
+        return()
+    endif()
+    cmake_parse_arguments(PARSE_ARGV 1 P "" "NAME;SUMMARY;ICONS;DATA;WEB_STORE" "LICENSES;WEB_ENV;WEB_FILES")
     get_filename_component(icons "${P_ICONS}" ABSOLUTE)
     set(kit "${REBORN_KIT_SOURCE}")
     set(REBORN_PACKAGE_ID "${target}")
