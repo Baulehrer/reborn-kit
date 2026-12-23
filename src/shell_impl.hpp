@@ -77,6 +77,7 @@ struct Shell::Impl {
     void drawSlots(Canvas& canvas, const Rect& area);
     void drawDisks(Canvas& canvas, const Rect& area);
     void drawAbout(Canvas& canvas, const Rect& area);
+    void openOutside(const std::string& target);
     [[nodiscard]] const Entry* chosenEntry() const;
 
     Port& port;

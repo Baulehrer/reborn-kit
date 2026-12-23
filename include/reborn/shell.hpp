@@ -71,6 +71,12 @@ struct Slot {
     bool writable = true;  // false: may only be loaded, for example a backup
 };
 
+// Something to open outside of the game: a manual, a page.
+struct Link {
+    Text label;
+    std::string target;  // address, or the path of a file
+};
+
 class Port {
 public:
     virtual ~Port() = default;
@@ -83,6 +89,7 @@ public:
     [[nodiscard]] virtual std::vector<Control> controls() = 0;
     virtual void resetControls() {}
     [[nodiscard]] virtual std::vector<Text> about() = 0;  // paragraphs
+    [[nodiscard]] virtual std::vector<Link> links() { return {}; }  // above them
     [[nodiscard]] virtual std::vector<Option> options() { return {}; }
 
     // Which of the common options do something.

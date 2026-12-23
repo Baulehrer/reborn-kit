@@ -2,7 +2,9 @@
 #include "shell_impl.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <string_view>
 #include <utility>
 
 namespace reborn {
@@ -357,14 +359,49 @@ void Shell::Impl::drawDisks(Canvas& canvas, const Rect& area) {
     }
 }
 
+// A file of a package may lie anywhere, so its path becomes an address with everything unusual written as %XX.
+void Shell::Impl::openOutside(const std::string& target) {
+    std::string address = target;
+    if (target.find("://") == std::string::npos) {
+        address = target.starts_with("/") ? "file://" : "file:///";
+        for (const char letter : target) {
+            const auto byte = static_cast<unsigned char>(letter);
+            if (std::isalnum(byte) != 0 || std::string_view("/-_.~:").find(letter) != std::string_view::npos) {
+                address += letter;
+            } else if (letter == '\\') {
+                address += '/';
+            } else {
+                constexpr std::string_view digits = "0123456789ABCDEF";
+                address += {'%', digits[byte >> 4], digits[byte & 15]};
+            }
+        }
+    }
+    if (!SDL_OpenURL(address.c_str())) {
+        SDL_Log("%s could not be opened: %s", address.c_str(), SDL_GetError());
+        toast = say("This could not be opened.", "Das ließ sich nicht öffnen.");
+        toastUntil = SDL_GetTicks() + 4000;
+    }
+}
+
 void Shell::Impl::drawAbout(Canvas& canvas, const Rect& area) {
+    const std::vector<Link> links = port.links();
+    float linkX = area.x;
+    for (std::size_t i = 0; i < links.size(); ++i) {
+        const std::string label = say(links[i].label);
+        const Rect button{linkX, area.y, canvas.textWidth(label, Face::semibold, 14.0F) + 76, 40};
+        if (ui.button("link" + std::to_string(i), button, label, false, Icon::info, true)) {
+            openOutside(links[i].target);
+        }
+        linkX += button.w + 12;
+    }
     std::vector<Text> paragraphs = port.about();
     paragraphs.emplace_back(
         "Menus and picture: Reborn Kit (MIT licence). Filters: CRT by Hyllian (MIT), CRT by Timothy Lottes (public domain), "
         "ScaleFX by Sp00kyFox (MIT), Super xBR by Hyllian (MIT). Typeface: Open Sans (OFL). Built with SDL 3.",
         "Menüs und Bild: Reborn Kit (MIT-Lizenz). Filter: CRT von Hyllian (MIT), CRT von Timothy Lottes (gemeinfrei), "
         "ScaleFX von Sp00kyFox (MIT), Super xBR von Hyllian (MIT). Schrift: Open Sans (OFL). Gebaut mit SDL 3.");
-    const Rect list{area.x, area.y, std::min(area.w - 8, 860.0F), area.h};
+    const float head = links.empty() ? 0.0F : 58.0F;
+    const Rect list{area.x, area.y + head, std::min(area.w - 8, 860.0F), area.h - head};
     float height = 0;
     for (const Text& text : paragraphs) {
         height += static_cast<float>(canvas.lines(say(text), Face::regular, 14.5F, list.w).size()) * 21.03F + 12;
@@ -397,7 +434,11 @@ void Shell::Impl::drawHead(Canvas& canvas, float left, float width) {
     if (!theme.logo.empty()) {
         const float w = std::min(420.0F, 58.0F * static_cast<float>(theme.logo.width) / static_cast<float>(theme.logo.height));
         canvas.contain(theme.logo, {x, 13, w, 58}, 1.0F, 0.0F);
-        x += w + 16;
+        x += w + 22;
+        if (x + 22 + canvas.textWidth(upper(theme.title), Face::bold, 21, 1.4F) < left + width - 330) {
+            canvas.box({x, 24, 1, 36}, theme.line);
+            canvas.text(x + 22, 49.5F, upper(theme.title), Face::bold, 21, theme.textStrong, 1.4F);
+        }
     } else {
         canvas.text(x, 54, upper(theme.title), Face::bold, 31, theme.textStrong, 1.8F);
     }
