@@ -136,6 +136,9 @@ public:
     [[nodiscard]] bool wantsMenu();
     [[nodiscard]] bool wantsQuit() const;
     [[nodiscard]] bool focused() const;
+    [[nodiscard]] std::vector<SDL_Gamepad*> gamepads() const;  // the connected ones
+    // A test script is running: the game should not wait for the clock.
+    [[nodiscard]] bool scripted() const;
     // Esc and Start belong to the game for a while, for example to leave an intro.
     void keepMenuKeys(bool keep);
 

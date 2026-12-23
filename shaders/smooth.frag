@@ -4,18 +4,20 @@ out vec4 result;
 uniform sampler2D source;
 uniform vec2 sourceSize;
 uniform vec2 targetSize;
+uniform vec2 shift;  // the smoothing filter moves the picture; this puts it back
 void main() {
+    vec2 here = uv - shift;
     if (min(targetSize.x / sourceSize.x, targetSize.y / sourceSize.y) < 1.0) {
         vec3 sum = vec3(0.0);
         for (int y = 0; y < 3; ++y) {
             for (int x = 0; x < 3; ++x) {
-                sum += texture(source, uv + (vec2(float(x), float(y)) - 1.0) / 3.0 / targetSize).rgb;
+                sum += texture(source, here + (vec2(float(x), float(y)) - 1.0) / 3.0 / targetSize).rgb;
             }
         }
         result = vec4(sum / 9.0, 1.0);
         return;
     }
-    vec2 p = uv * sourceSize;
+    vec2 p = here * sourceSize;
     vec2 centre = floor(p - 0.5) + 0.5;
     vec2 f = p - centre;
     vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));

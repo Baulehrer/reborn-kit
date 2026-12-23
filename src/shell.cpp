@@ -396,6 +396,8 @@ void Shell::Impl::importFiles(const std::vector<std::filesystem::path>& files) {
         }
     }
     view = View::disks;
+    const bool ready = std::any_of(entries.begin(), entries.end(), [](const Entry& e) { return e.playable; });
+    ui.focus(ready ? "pageBack" : "loadDisks");
 }
 
 void Shell::Impl::openDialog() {
@@ -567,7 +569,15 @@ Language Shell::language() { return impl_->settings.language; }
 const Theme& Shell::theme() const { return impl_->theme; }
 bool Shell::wantsMenu() { return std::exchange(impl_->menuWanted, false); }
 bool Shell::wantsQuit() const { return impl_->quit; }
+bool Shell::scripted() const { return impl_->scripted; }
 bool Shell::focused() const { return impl_->focused; }
+std::vector<SDL_Gamepad*> Shell::gamepads() const {
+    std::vector<SDL_Gamepad*> list;
+    for (const auto& [id, pad] : impl_->gamepads) {
+        list.push_back(pad);
+    }
+    return list;
+}
 void Shell::keepMenuKeys(bool keep) { impl_->keepKeys = keep; }
 void Shell::openAt(const std::string& entry) { impl_->entry = entry; }
 

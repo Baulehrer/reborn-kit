@@ -293,6 +293,10 @@ void Video::Impl::process(Chain& chain, gl::Uint texture, int w, int h, int targ
         }
         case Look::enhancedPlus: {
             const std::size_t rounds = targetH > h * 2 ? 2 : 1;
+            // Every round moves the picture by a part of a pixel of its source (measured).
+            const float moved = rounds == 2 ? 0.585F : 0.39F;
+            smooth.use();
+            smooth.set("shift", moved / static_cast<float>(w), moved / static_cast<float>(h));
             for (std::size_t round = 0; round < rounds; ++round) {
                 auto& steps = chain.steps[round];
                 gl::Uint from = texture;

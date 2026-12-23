@@ -61,7 +61,7 @@ void main() {
     vec3 a = row(cell, d.x, -1.0, 1), b = row(cell, d.x, 0.0, 2), c = row(cell, d.x, 1.0, 1);
     vec3 lines = a * wa + b * wb + c * wc;
     vec3 colour = pow(max(lines, 0.0), vec3(1.2)) * mask(gl_FragCoord.xy);
-    colour = pow(colour, vec3(1.0 / 2.4)) * 1.05;
+    colour = pow(colour, vec3(1.0 / 2.4)) * 1.16;
     vec3 plain = sqrt((a * wa + b * wb + c * wc) / (wa + wb + wc));
     result = vec4(clamp(mix(plain, colour, visible), 0.0, 1.0), 1.0);
 }

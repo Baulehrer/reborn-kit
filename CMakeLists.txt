@@ -44,6 +44,29 @@ else()
     target_compile_options(reborn_kit PRIVATE -Wall -Wextra)
 endif()
 
+# reborn_embed(TARGET NAMESPACE name|file ...): files of a port as std::span in NAMESPACE, with #include "NAMESPACE.hpp".
+set(REBORN_KIT_CMAKE "${CMAKE_CURRENT_SOURCE_DIR}/cmake" CACHE INTERNAL "")
+function(reborn_embed target namespace)
+    set(files "")
+    set(lines "")
+    foreach(item IN LISTS ARGN)
+        string(REPLACE "|" ";" pair "${item}")
+        list(GET pair 0 name)
+        list(GET pair 1 file)
+        get_filename_component(file "${file}" ABSOLUTE)
+        list(APPEND files "${file}")
+        string(APPEND lines "${name}|${file}\n")
+    endforeach()
+    set(folder "${CMAKE_CURRENT_BINARY_DIR}/embedded")
+    file(CONFIGURE OUTPUT "${folder}/${namespace}.txt" CONTENT "${lines}" @ONLY)
+    add_custom_command(OUTPUT "${folder}/${namespace}.cpp" "${folder}/${namespace}.hpp"
+        COMMAND "${CMAKE_COMMAND}" "-DOUT=${folder}/${namespace}.cpp" "-DHEADER=${folder}/${namespace}.hpp"
+                "-DNAMESPACE=${namespace}" "-DITEMS=${folder}/${namespace}.txt" -P "${REBORN_KIT_CMAKE}/embed.cmake"
+        DEPENDS ${files} "${REBORN_KIT_CMAKE}/embed.cmake" "${folder}/${namespace}.txt" VERBATIM)
+    target_sources(${target} PRIVATE "${folder}/${namespace}.cpp" "${folder}/${namespace}.hpp")
+    target_include_directories(${target} PRIVATE "${folder}")
+endfunction()
+
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     add_executable(reborn_gallery tests/gallery.cpp)
     target_link_libraries(reborn_gallery PRIVATE reborn_kit)
