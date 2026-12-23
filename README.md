@@ -18,7 +18,7 @@ Used by [enemy-reborn](https://github.com/Baulehrer/enemy-reborn),
 - **Picture formats**: as large as possible, whole pixels only, and 16:9 for ports that show more of the game.
 - Keyboard, mouse and gamepad everywhere, English and German, sharp text at every resolution.
 
-It needs C++20, CMake 3.20, SDL 3.4 and OpenGL 3.3 (or OpenGL ES 3.0).
+It needs C++20, CMake 3.20, SDL 3.4 and OpenGL 3.3 (or OpenGL ES 3.0, or WebGL 2 in the browser).
 
 ## Using it
 
@@ -36,6 +36,48 @@ cmake -B build && cmake --build build
 ctest --test-dir build
 build/reborn_gallery
 ```
+
+## Packages
+
+`cmake/port.cmake` is the part that is the same in all ports. Each has a copy of it as `cmake/reborn-kit.cmake`, which finds
+the kit in the folder beside the port or downloads it, and builds SDL into the program with `-DREBORN_STATIC=ON`.
+`reborn_package()` then adds the target `package-files`:
+
+| System | Files in `BUILD/packages` |
+|---|---|
+| Linux | `NAME-linux-x86_64.AppImage` and `.tar.xz`, or `arm64` |
+| Windows | `NAME-windows-x86_64-setup.exe` and `-portable.zip` |
+| macOS | `NAME-macos-preview.zip`, for Apple and Intel processors |
+| Browser | `NAME-web.html`, everything in one file |
+
+`packaging/build.sh linux|windows|macos|web` does all of it on a fresh system, for example in a container:
+
+```sh
+docker run --rm -v "$PWD/..:/src" -w /src/my-port ubuntu:22.04 sh ../reborn-kit/packaging/build.sh linux
+```
+
+It needs `ubuntu:22.04` for Linux, `debian:bookworm` for Windows, and `emscripten/emsdk:4.0.20` for the browser. The macOS
+package can only be made on a Mac.
+
+On GitHub a port calls [port.yml](.github/workflows/port.yml), which builds all of them, installs and removes the Windows
+package on a real Windows, and prepares a release as a draft for a tag like `v1.2.0`:
+
+```yaml
+jobs:
+  packages:
+    uses: Baulehrer/reborn-kit/.github/workflows/port.yml@v1.0.0
+    permissions:
+      contents: write
+    with:
+      name: My-Port
+      tests: ^unit$   # those that work without the original game
+```
+
+## Browser version
+
+A port with `WEB_STORE` in its `reborn_package()` can also be built with Emscripten. The file contains the program and its
+data, keeps imported disks and settings in the store of the browser, and shows the same menus. It needs WebAssembly with
+JSPI: Firefox, or Chrome and Edge from version 137 on. `tests/web_check.cjs` plays through it in both.
 
 ## Test scripts
 
