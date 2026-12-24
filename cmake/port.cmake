@@ -1,6 +1,6 @@
 # The part of a port's CMakeLists.txt that is the same everywhere: finds the kit and SDL. Every port has a copy of this
 # file as cmake/reborn-kit.cmake; only the revision may differ.
-set(REBORN_KIT_REVISION v1.0.0)
+set(REBORN_KIT_REVISION v1.0.1)
 
 set(REBORN_KIT_DIR "" CACHE PATH "Sources of the Reborn Kit; empty: beside this project, or downloaded")
 foreach(beside ../reborn-kit ../../reborn-kit)
