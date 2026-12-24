@@ -66,7 +66,7 @@ package on a real Windows, and prepares a release as a draft for a tag like `v1.
 ```yaml
 jobs:
   packages:
-    uses: Baulehrer/reborn-kit/.github/workflows/port.yml@v1.0.1
+    uses: Baulehrer/reborn-kit/.github/workflows/port.yml@v1.0.2
     permissions:
       contents: write
     with:

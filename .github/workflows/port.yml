@@ -123,7 +123,10 @@ jobs:
 
   release:
     needs: [build, web, windows]
-    if: ${{ !cancelled() && !failure() && startsWith(github.ref, 'refs/tags/v') }}
+    # Only with all packages. A build that never got a machine counts as cancelled, not as failed.
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success' && needs.windows.result == 'success'
+      && (needs.web.result == 'success' || needs.web.result == 'skipped') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

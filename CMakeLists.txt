@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(reborn_kit VERSION 1.0.1 LANGUAGES CXX)
+project(reborn_kit VERSION 1.0.2 LANGUAGES CXX)
 
 include(cmake/sdl3.cmake)
 set(REBORN_KIT_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}" CACHE INTERNAL "")
