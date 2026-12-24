@@ -6,7 +6,8 @@ picture looks and settings. A port brings its theme, its texts and the game itse
 Used by [enemy-reborn](https://github.com/Baulehrer/enemy-reborn),
 [hillsea-lido-reborn](https://github.com/Baulehrer/hillsea-lido-reborn),
 [pinkie-reborn](https://github.com/Baulehrer/pinkie-reborn),
-[slamtilt-reborn](https://github.com/Baulehrer/slamtilt-reborn) and universal-warrior-reborn.
+[slamtilt-reborn](https://github.com/Baulehrer/slamtilt-reborn) and
+[universal-warrior-reborn](https://github.com/Baulehrer/universal-warrior-reborn).
 
 ## What it does
 

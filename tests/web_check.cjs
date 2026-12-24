@@ -1,7 +1,7 @@
 // Plays the browser version of a port: node web_check.cjs PAGE.html FOLDER [FILE of the original game ...]
 // Needs playwright-core (NODE_PATH) and a browser: WEB_BROWSER=chromium or firefox, WEB_BROWSER_PATH=its program.
 // Loads the files, starts the game, opens its menu, and looks after a reload whether the browser kept them. Pictures go
-// into FOLDER. Without files it only looks at the start menu.
+// into FOLDER. Without files it only looks at the start menu, or also plays with PLAY=1.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -23,15 +23,15 @@ const pause = milliseconds => new Promise(done => setTimeout(done, milliseconds)
     executablePath: process.env.WEB_BROWSER_PATH, args: kind === "chromium" ? ["--enable-unsafe-swiftshader", "--autoplay-policy=user-gesture-required"] : [],
     firefoxUserPrefs: { "webgl.force-enabled": true },
   });
+  const problems = [], lines = [];
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
     const page = await context.newPage();
-    const problems = [], lines = [];
     page.on("pageerror", error => problems.push(error.message));
     page.on("console", line => lines.push(line.text()));
     page.on("request", request => assert.match(request.url(), /^(http:\/\/127\.0\.0\.1:\d+\/(favicon\.ico)?$|data:|blob:)/, "The page must work alone"));
     const open = async () => {
-      await page.waitForFunction(() => document.getElementById("message").hidden, null, { timeout: 60000 });
+      await page.waitForFunction(() => document.getElementById("message").hidden, null, { timeout: 30000 });
       await pause(1500);
     };
     // Remembers the sound output of the game.
@@ -61,6 +61,8 @@ const pause = milliseconds => new Promise(done => setTimeout(done, milliseconds)
       await page.keyboard.press("Escape");
       await pause(800);
       await shot("ready");
+    }
+    if (files.length || process.env.PLAY) {
       await page.keyboard.press("Enter");
       await pause(Number(process.env.PLAY_TIME || 6000));
       await shot("game");
@@ -78,10 +80,13 @@ const pause = milliseconds => new Promise(done => setTimeout(done, milliseconds)
       await shot("again");
       console.log(`Pictures in a second: ${rate.toFixed(0)}`);
     }
-    fs.writeFileSync(path.join(folder, "console.txt"), lines.join("\n") + "\n");
     assert.deepEqual(problems, []);
     console.log(`${kind} ${browser.version()}: the page works`);
+  } catch (error) {
+    console.error([...problems, ...lines.slice(-10)].join("\n"));
+    throw error;
   } finally {
+    fs.writeFileSync(path.join(folder, "console.txt"), lines.join("\n") + "\n");
     await browser.close();
     server.close();
   }
